@@ -29,3 +29,8 @@ npm run dev
 To build locally, use `npm run build`.
 
 The app uses a local synthetic sensor dataset by default. Users can upload numeric CSV data in the analysis panel. Camera and hand tracking are not included in this version.
+
+
+## GitHub Pages
+
+Bu sürüm sekiz sinematik bölüm, imleç konumuna göre hareket eden göz, Interstellar ses parçası ve Efe Gülakar ile Erdem Ceylan kredilerini içerir. GitHub deposu `synapse-beyond-chaos` adına göre ayarlanmıştır. GitHub Actions her `main` gönderiminde `dist` çıktısını Pages'e yayımlar. İlk kurulumda depo Settings → Pages → Source ayarını GitHub Actions yapın.

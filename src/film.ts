@@ -1,95 +1,266 @@
-import {optics} from './signals'
-import gsap from 'gsap'
-import {ScrollTrigger} from 'gsap/ScrollTrigger'
-gsap.registerPlugin(ScrollTrigger)
-export const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-export const marks=[0,1.6,3.2,4.8,9.8]
-export const loops=['01-origin-loop','02-chaos-loop','03-pattern-loop','awakening','05-perspective-loop']
-const reels=['01-to-02','02-to-03','03-to-04','awakening']
-export const mobile=matchMedia('(max-width:720px)').matches
-const clamp=(x:number)=>Math.max(0,Math.min(1,x))
-export function mountFilm(update:(index:number,title:number)=>void){
- const canvas=document.querySelector('canvas')!,ctx=canvas.getContext('2d')!
- const layer=document.querySelector<HTMLCanvasElement>('.fx')!,fx=layer.getContext('2d')!
- const mouse=[0,0],aim=[0,0]
- window.addEventListener('pointermove',e=>{aim[0]=e.clientX/innerWidth-.5;aim[1]=e.clientY/innerHeight-.5})
- const videos=Array.from(document.querySelectorAll('video'))
- const stage=document.querySelector('main')!,copy=document.querySelector<HTMLElement>('.copy')!
- const cache=new Map<number,HTMLImageElement>()
- let lastScan=-1,target=0,current=0,last=0,index=-1,shown=-1,playing=false,paused=false,raf=0,prevTime=0,dir=1
- const posters=loops.map(name=>{let img=new Image();img.src=import.meta.env.BASE_URL+'assets/'+name+'.webp';return img})
- function load(k:number,n:number){
-  if(n<0||n>=(k===3?240:36))return
-  const id=k*1000+n
-  if(!cache.has(id)){
-   const im=new Image()
-   im.src=import.meta.env.BASE_URL+'assets/'+(mobile?'mobile':'frames')+'/'+reels[k]+'/frame_'+String(n+1).padStart(4,'0')+'.webp'
-   cache.set(id,im)
-   if(cache.size>70)cache.delete(cache.keys().next().value!)
+import {createOptics} from './optics/render'
+import {createFallbackEye} from './optics/eye-fallback'
+import {pointerPose} from './optics/pointer'
+
+export const chapters=[
+ ['The Origin','Synapse'],
+ ['The Chaos','Chaos is only a matter of perspective.'],
+ ['The Pattern','There is a pattern in everything.'],
+ ['The Awakening','One signal breaks the pattern.'],
+ ['A New Perspective','The world has not changed. The way we see it has.'],
+ ['The Signal','Understand the signal.'],
+ ['The Connection','Predict the next pulse.'],
+ ['Intelligence','See beyond the chaos.']
+] as const
+export const last=chapters.length-1
+export const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
+const clamp=(v:number,min=0,max=1)=>Math.min(max,Math.max(min,v))
+const file=(i:number,type='webp')=>import.meta.env.BASE_URL+'assets/film/'+i+'.'+type
+
+// Older GPUs can decode the same animation directly into a composited video layer.
+// Seek only after the previous seek has finished. Autoplay uses the media clock.
+function createReels(root:HTMLElement){
+ const videos=new Map<number,HTMLVideoElement>()
+ let visible:HTMLVideoElement|undefined
+ let previous=-1,requested=-1,blocked=-1,looping=-1
+ const get=(k:number)=>{
+  if(videos.has(k))return videos.get(k)!
+  const v=document.createElement('video')
+  v.muted=true; v.defaultMuted=true; v.playsInline=true; v.disablePictureInPicture=true
+  v.preload='auto';v.src=file(k,'mp4')
+  v.className='reel'
+  const present=()=>{
+   if(k!==requested||v.seeking||v.readyState<2||visible===v)return
+   visible?.classList.remove('live')
+   v.classList.add('live');visible=v
   }
-  return cache.get(id)!
+  v.addEventListener('timeupdate',()=>{
+   if(looping===k&&!v.seeking&&!v.paused&&v.currentTime>=4)v.currentTime=0
+  })
+  v.addEventListener('seeked',present)
+  v.addEventListener('playing',present)
+  v.addEventListener('error',()=>{if(visible===v){v.classList.remove('live');visible=undefined}})
+  root.appendChild(v)
+  videos.set(k,v)
+  return v
  }
- function resize(){
-  canvas.width=mobile?640:1536;canvas.height=canvas.width*9/16;layer.width=canvas.width;layer.height=canvas.height;lastScan=-1;shown=-1
- }
- resize()
- const trigger=ScrollTrigger.create({start:0,end:'max',onUpdate:self=>{target=self.progress*9.8},onRefresh:self=>{target=self.progress*9.8}})
- function draw(im:CanvasImageSource){ctx.drawImage(im,0,0,canvas.width,canvas.height)}
- function tick(now:number){
-  raf=requestAnimationFrame(tick)
-  const dt=Math.min(65,now-prevTime);prevTime=now
-  if(paused)return
-  if(playing){
-   const end=document.documentElement.scrollHeight-innerHeight
-   target=Math.min(9.8,target+dt*(target<4.8?.00017:.00029))
-   scrollTo(0,target/9.8*end)
-   if(target>=9.799){playing=false;window.dispatchEvent(new Event('filmend'))}
-  }
-  current=reduced||target>=4.8&&current>=4.8?target:current+(target-current)*(1-Math.exp(-dt/98))
-  if(Math.abs(target-current)<.002)current=target
-  if(current!==last)dir=current>last?1:-1
-  last=current
-  const k=Math.min(3,Math.floor(current/1.6+1e-6)),t=k===3?clamp((current-4.8)/5):clamp((current-marks[k])/1.6)
-  let i=k===3?t>=.996?4:3:t>.57?k+1:k
-  let title=i===3?Math.min(3,Math.floor(t*4)):0
-  if(index!==i){
-   videos.forEach((v,j)=>{
-    if(j===i&&i!==3&&!reduced){if(v.currentTime>0)v.currentTime=0;v.play().catch(()=>{})}
-    else v.pause()
-   })
-   index=i
-  }
-  if(!reduced){
-   mouse.forEach((x,n)=>mouse[n]+=(aim[n]-x)*.05)
-   const scan=current>=4.8&&current<9.78?Math.round((current-4.8)*239/5):-1
-   if(scan===-1||scan!==lastScan)optics(fx,current,now,mouse)
-   lastScan=scan
-  }
-  update(i,title)
-  const fade=k===3?t<.12?1:t>.91?Math.abs(clamp((t-.91)/.086)*2-1):Math.min(1,(.5-Math.abs(t*4%1-.5))*10+.04):Math.max(1-clamp((t-.17)/.25),clamp((t-.73)/.21))
-  copy.style.opacity=String(reduced?1:fade)
-  copy.style.transform='translateY('+((1-fade)*(i===k?-18:18))+'px)'
-  stage.style.setProperty('--progress',String(k===3?3+t:k+t))
-  const s=clamp((t-.24)/.66)
-  if(!reduced&&((k===3&&i!==4)||(k<3&&s>0&&s<1))){
-   const f=Math.round((k===3?t:s)*(k===3?239:35))
-   const im=load(k,f)!
-   for(let h=1;h<=7;h++){load(k,f+h*dir);if(h<3)load(k,f-h*dir)}
-   if(im.naturalWidth&&shown!==k*1000+f){draw(im);shown=k*1000+f}
-   else if(!im.naturalWidth&&shown===-1&&posters[k].naturalWidth)draw(posters[k])
-  }else{
-   const v=videos[i]
-   if(!reduced&&v.readyState>=2){
-    draw(v)
-    // Ease the live loop into its registered plate at either end of a reel.
-    const mix=k<3?(t<.5?clamp((t-.1)/.14):clamp((1-t)/.1)):0
-    if(mix>0&&posters[i].naturalWidth){ctx.globalAlpha=mix;draw(posters[i]);ctx.globalAlpha=1}
-    shown=-2
+ function stop(){videos.forEach(v=>{if(!v.paused)v.pause()})}
+ function render(p:number,auto:boolean,moving:boolean,rate=1){
+  const atMark=Math.abs(p-Math.round(p))<.001
+  const k=atMark?Math.round(p):Math.floor(p)
+  requested=k
+  const v=get(k)
+  if(k!==previous){
+   stop()
+   for(const [id,el] of videos){
+    if(Math.abs(id-k)>1){
+     if(el===visible)visible=undefined
+     el.remove();el.removeAttribute('src');el.load();videos.delete(id)
+    }
    }
-   else if(posters[i].naturalWidth){draw(posters[i]);shown=-2}
-   if(!reduced&&i<4)for(let h=0;h<5;h++)load(i,h)
+   previous=k;blocked=-1
+  }
+  const idle=k===last||(!auto&&atMark&&!moving)
+  looping=idle?k:-1
+  const desired=idle?0:4+6*(p-k)
+  if(v.readyState>=1&&!v.seeking){
+   const delta=Math.abs(v.currentTime-desired)
+   if(idle){
+    if(v.currentTime>=3.994||v.ended)v.currentTime=0
+   }else if(delta>(auto?.17:.016)){
+    v.currentTime=clamp(desired,0,9.978)
+   }
+   if(idle||auto){
+    if(v.playbackRate!==(auto?rate:1))v.playbackRate=auto?rate:1
+    if(v.paused&&!v.ended&&blocked!==k)v.play().catch((err)=>{if(err.name==='NotAllowedError')blocked=k})
+   }else if(!v.paused)v.pause()
+  }
+  if(v.readyState>=2&&!v.seeking&&v!==visible){
+   visible?.classList.remove('live')
+   v.classList.add('live')
+   visible=v
+  }
+  if(visible!==v&&visible?.paused&&atMark){
+   visible?.classList.remove('live')
+   visible=undefined
+  }
+  if(k<last&&(p-k>.49||auto)&&v.readyState>=3)get(k+1)
+ }
+ return {render,stop,destroy(){stop();videos.forEach(v=>v.remove());videos.clear()}}
+}
+
+export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>void, soundFrame?:()=>{position:number;reelRate:number}|null|undefined){
+ const root=document.querySelector<HTMLElement>('.screen')!
+ const layer=document.querySelector<HTMLCanvasElement>('.world')!
+ const copy=document.querySelector<HTMLElement>('.copy')!
+ const rail=document.querySelector<HTMLElement>('nav')!
+ const poster=document.querySelector<HTMLImageElement>('.still')!
+ const mouseTracking=matchMedia('(hover: hover) and (pointer: fine)')
+ let gpu:ReturnType<typeof createOptics>=null,reels:ReturnType<typeof createReels>|undefined
+ let paused=false,disposed=false,playing=false,raf=0,lastTime=0,clock=0,index=-1
+ let scrollMax=1,goal=0,p=0,width=0,height=0,narrow=false
+ let input:{x:number;y:number}|undefined,x=0,y=0,pupil=.45,strength=0,travel:{from:number,to:number,duration:number,time:number}|undefined
+ let opacity=1,stillTime=0,rendered=-1
+ let touchOrigin:{x:number;y:number}|undefined
+ let fallbackEye:ReturnType<typeof createFallbackEye>
+ const fail=()=>{
+  if(disposed||reels||reduced)return
+  poster.src=file(Math.round(p))
+  layer.classList.remove('live')
+  gpu?.dispose();gpu=null
+  reels=createReels(root)
+ }
+ const readScroll=()=>{if(!playing&&!travel)goal=clamp(window.scrollY/scrollMax)*last}
+ const resize=()=>{
+  scrollMax=Math.max(1,document.documentElement.scrollHeight-innerHeight)
+  width=Math.max(1,root.clientWidth);height=Math.max(1,root.clientHeight)
+  narrow=matchMedia('(max-aspect-ratio: 6/5)').matches
+  readScroll()
+ }
+ const pointer=(e:PointerEvent)=>{
+  if(!reduced&&mouseTracking.matches&&e.pointerType==='mouse'&&e.isPrimary){
+   input={x:e.clientX,y:e.clientY}
   }
  }
+ const leave=(e:PointerEvent)=>{
+  if(e.pointerType==='mouse'&&e.relatedTarget===null)input=undefined
+ }
+ const touchStart=(e:TouchEvent)=>{
+  const finger=e.touches[0]
+  touchOrigin=finger?{x:finger.clientX,y:finger.clientY}:undefined
+ }
+ const move=(n:number)=>window.scrollTo({top:scrollMax*n/last,behavior:'instant'})
+ const stop=()=>{
+  if(playing||travel){travel=undefined;playing=false;goal=p;move(p);onEnd(false)}
+ }
+ const cancel=(e:Event)=>{
+  if(e.type==='keydown'&&!['ArrowDown','ArrowUp','PageDown','PageUp','End','Home',' '].includes((e as KeyboardEvent).key))return
+  if(e.type==='touchmove'){
+   const finger=(e as TouchEvent).touches[0]
+   if(!finger||!touchOrigin)return
+   const across=Math.abs(finger.clientX-touchOrigin.x)
+   const vertical=Math.abs(finger.clientY-touchOrigin.y)
+   if(vertical<20||vertical<across*1.15)return
+  }
+  if((e.target as Element)?.closest?.('dialog')||(e.type==='touchmove'&&(e.target as Element)?.closest?.('button')))return
+  stop()
+ }
+ const wake=()=>{lastTime=0;if(!document.hidden&&!paused&&!raf)raf=requestAnimationFrame(tick);else if(document.hidden){
+  reels?.stop()
+  if(playing){playing=false;onEnd(false)}
+ }}
+ function tick(now:number){
+  raf=0
+  if(paused||disposed||document.hidden)return
+  raf=requestAnimationFrame(tick)
+  const ms=lastTime?Math.max(0,now-lastTime):0
+  lastTime=now
+  const before=p
+  let syncedFrame:ReturnType<NonNullable<typeof soundFrame>>
+  if(travel){
+   travel.time+=ms
+   const u=clamp(travel.time/travel.duration)
+   p=goal=travel.from+(travel.to-travel.from)*u*u*(3-2*u)
+   if(u>=1){p=goal=travel.to;travel=undefined}
+   move(p)
+  }else if(playing){
+   syncedFrame=soundFrame?.()
+   if(syncedFrame===undefined)p=Math.min(last,p+ms/(reels?6000:8000))
+   else if(syncedFrame)p=Math.max(p,syncedFrame.position)
+   goal=p
+   move(p)
+   if(p>=last){playing=false;onEnd(true)}
+  }else{
+   p+=reduced?goal-p:(goal-p)*(1-Math.exp(-ms/116))
+   if(Math.abs(goal-p)<.00045)p=goal
+  }
+  if(!playing&&!travel&&Math.abs(Math.round(p)-p)<.0005&&Math.abs(goal-p)<.0005)p=Math.round(p)
+  const change=Math.abs(before-p)
+  const i=Math.round(p)
+  const motion=change>.00005||!!travel
+  stillTime=motion?0:stillTime+ms
+  if(i!==index){
+   index=i;update(i)
+   if(!gpu||!layer.classList.contains('live'))poster.src=file(i)
+  }
+  if(rendered!==p){
+   rail.style.setProperty('--progress',String(p/last))
+   rendered=p
+  }
+  const fraction=Math.abs(i-p)
+  const fade=reduced||stillTime>260?1:clamp((.473-fraction)/.244)
+  const next=Math.abs(opacity-fade)<.003?fade:opacity+(fade-opacity)*(1-Math.exp(-ms/(fade<opacity?43:104)))
+  if(next!==opacity){
+   opacity=next
+   copy.style.opacity=String(next)
+   copy.style.transform='translate3d(0,'+((1-next)*(p>i?-14:14))+'px,0)'
+  }
+  if(reduced)return
+  clock+=Math.min(ms,90)*.001
+  const easing=1-Math.exp(-ms/115)
+  let centerX=width*(narrow?.486:.711),centerY=height*.5,extent=Math.min(width,height)*.52
+  if(reels&&narrow){
+   // The portrait crop enlarges the reel and keeps its focal point at 49% of the screen.
+   centerX=width*.492
+  }
+  if(!mouseTracking.matches)input=undefined
+  const target=input?pointerPose(input.x,input.y,centerX,centerY,extent):{x:0,y:0,pupil:.45}
+  x+=(target.x-x)*easing
+  y+=(target.y-y)*easing
+  pupil+=(target.pupil-pupil)*easing
+  strength+=((input?1:0)-strength)*easing
+  if(gpu){
+   try{
+    const ready=gpu.render({p,t:clock,x,y,w:width,h:height,portrait:narrow,pupil:strength>.015?pupil:-1},now)
+    if(ready&&!layer.classList.contains('live'))layer.classList.add('live')
+   }catch{fail()}
+  }
+  if(reels){
+   // Resting near a chapter plays its breathing cycle, even after fractional scroll input.
+   const resting=!playing&&!motion&&stillTime>360&&fraction<.105
+   const holding = syncedFrame === null || syncedFrame?.reelRate === 0
+   reels.render(resting?i:p,playing&&!holding,motion,syncedFrame?.reelRate)
+   if(strength>.015&&p>=3.99&&p<=4.13&&!fallbackEye)fallbackEye=createFallbackEye(root)
+   fallbackEye?.render(strength>.015&&p>=3.99&&p<=4.13,x,y,pupil,now)
+   root.style.setProperty('--turn-x',String(i===4?0:y*-16)+'deg')
+   root.style.setProperty('--turn-y',String(i===4?0:x*19)+'deg')
+  }
+ }
+ resize();p=goal
+ if(!reduced){
+  try{gpu=createOptics(layer,fail)}catch{fail()}
+  if(!gpu)fail()
+ }
+ const events:[string,EventListener][]=[
+  ['resize',resize],['scroll',readScroll],['pointermove',pointer as EventListener],
+  ['pointerout',leave as EventListener],['touchstart',touchStart as EventListener],
+  ['wheel',cancel],['touchmove',cancel],['keydown',cancel]
+ ]
+ events.forEach(([key,fn])=>window.addEventListener(key,fn,{passive:true}))
+ document.addEventListener('visibilitychange',wake)
  raf=requestAnimationFrame(tick)
- return {play(value:boolean){playing=value},pause(value:boolean){paused=value;videos.forEach((v,j)=>{if(value)v.pause();else if(j===index&&!reduced)v.play().catch(()=>{})})},destroy(){cancelAnimationFrame(raf);trigger.kill()}}
+ return {
+  position(){return p},
+  play(value:boolean){
+   travel=undefined
+   if(value&&p>last-.004){p=goal=0;move(0)}
+   playing=value;goal=p;lastTime=0
+   return p
+  },
+  go(to:number){
+   playing=false
+   if(reduced||Math.abs(p-to)<.002||(reels&&Math.abs(p-to)>1.1)){travel=undefined;p=goal=to;move(to);return}
+   lastTime=0;travel={from:p,to,duration:Math.min(2950,940+Math.abs(to-p)*830),time:0}
+  },
+  pause(value:boolean){
+   paused=value
+   if(value){cancelAnimationFrame(raf);raf=0;reels?.stop()}
+   else wake()
+  },
+  destroy(){
+   disposed=true;cancelAnimationFrame(raf);reels?.destroy();fallbackEye?.destroy();gpu?.dispose()
+   events.forEach(([key,fn])=>window.removeEventListener(key,fn))
+   document.removeEventListener('visibilitychange',wake)
+  }
+ }
 }
