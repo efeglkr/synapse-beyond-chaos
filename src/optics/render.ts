@@ -1,3 +1,4 @@
+import {view} from '../space'
 import bodyVertex from './body.vert?raw'
 import bodyFragment from './body.frag?raw'
 import finalVertex from './finish.vert?raw'
@@ -31,7 +32,7 @@ export function createOptics(canvas:HTMLCanvasElement,onFail:()=>void){
    const loc=uniform(s)
    if(loc)g.uniform1i(loc,index)
   })
-  return {handle,stage:uniform('stage'),lens:uniform('lens'),offset:uniform('offset'),motion:uniform('motion'),iris:uniform('iris'),pupil:uniform('pointerPupil')}
+  return {handle,orbit:uniform('orbit'),stage:uniform('stage'),lens:uniform('lens'),offset:uniform('offset'),motion:uniform('motion'),iris:uniform('iris'),pupil:uniform('pointerPupil')}
  }
  const first=program(bodyVertex,bodyFragment),finish=program(finalVertex,finalFragment)
  const worker=new Worker(new URL('./build.worker.ts',import.meta.url),{type:'module'})
@@ -102,7 +103,7 @@ export function createOptics(canvas:HTMLCanvasElement,onFail:()=>void){
    if(elapsed>1550){
     const avg=elapsed/samples
     if(avg>24&&rate>.66)rate=Math.max(.65,rate*.84)
-    else if(avg>41&&rate<=.66){onFail();return false}
+    else if(avg>41&&rate<=.66&&!view.enabled){onFail();return false}
     else if(avg<14&&rate<.96)rate=Math.min(1,rate+.08)
     samples=elapsed=0
    }
@@ -122,6 +123,11 @@ export function createOptics(canvas:HTMLCanvasElement,onFail:()=>void){
   g.enable(g.BLEND)
   g.useProgram(first.handle)
   g.uniform4fv(first.stage,stage)
+  const phase=Math.sin(p*Math.PI)**2
+  const sweep=view.enabled?phase:0
+  const zoom=view.zoom*(1+.135*sweep)
+  g.uniform3f(first.orbit,view.yaw+.16*sweep*Math.cos(Math.floor(p)*2.3),view.tilt+.095*sweep*Math.sin(Math.floor(p)*2.3),zoom)
+  iris[1]*=zoom
   for(const {name,lens,offset,motion} of shots){
    const mesh=meshes.get(name)!
    g.bindVertexArray(mesh.vao)

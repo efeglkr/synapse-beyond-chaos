@@ -1,3 +1,4 @@
+import {view} from './space'
 import {createOptics} from './optics/render'
 import {createFallbackEye} from './optics/eye-fallback'
 import {pointerPose} from './optics/pointer'
@@ -134,6 +135,7 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
   if(playing||travel){travel=undefined;playing=false;goal=p;move(p);onEnd(false)}
  }
  const cancel=(e:Event)=>{
+  if(view.enabled&&(e.type==='touchmove'||e.type==='wheel')&&(e.target as Element)?.closest?.('.orbit-pad'))return
   if(e.type==='keydown'&&!['ArrowDown','ArrowUp','PageDown','PageUp','End','Home',' '].includes((e as KeyboardEvent).key))return
   if(e.type==='touchmove'){
    const finger=(e as TouchEvent).touches[0]
@@ -195,6 +197,13 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
    copy.style.opacity=String(next)
    copy.style.transform='translate3d(0,'+((1-next)*(p>i?-14:14))+'px,0)'
   }
+  view.tick(ms,p)
+  if(reels||reduced){
+   root.style.transformOrigin=narrow?'49% 50%':'71.1% 50%'
+   root.style.scale=view.zoom===1?'':String(view.zoom)
+   root.style.setProperty('--turn-x',String((i===4?0:y*-16)+view.tilt*23)+'deg')
+   root.style.setProperty('--turn-y',String((i===4?0:x*19)+Math.sin(view.yaw)*32)+'deg')
+  }
   if(reduced)return
   clock+=Math.min(ms,90)*.001
   const easing=1-Math.exp(-ms/115)
@@ -204,11 +213,12 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
    centerX=width*.492
   }
   if(!mouseTracking.matches)input=undefined
-  const target=input?pointerPose(input.x,input.y,centerX,centerY,extent):{x:0,y:0,pupil:.45}
+  const gaze=view.cursor??input
+  const target=gaze?pointerPose(gaze.x,gaze.y,centerX,centerY,extent):{x:0,y:0,pupil:.45}
   x+=(target.x-x)*easing
   y+=(target.y-y)*easing
   pupil+=(target.pupil-pupil)*easing
-  strength+=((input?1:0)-strength)*easing
+  strength+=((gaze?1:0)-strength)*easing
   if(gpu){
    try{
     const ready=gpu.render({p,t:clock,x,y,w:width,h:height,portrait:narrow,pupil:strength>.015?pupil:-1},now)
@@ -222,8 +232,7 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
    reels.render(resting?i:p,playing&&!holding,motion,syncedFrame?.reelRate)
    if(strength>.015&&p>=3.99&&p<=4.13&&!fallbackEye)fallbackEye=createFallbackEye(root)
    fallbackEye?.render(strength>.015&&p>=3.99&&p<=4.13,x,y,pupil,now)
-   root.style.setProperty('--turn-x',String(i===4?0:y*-16)+'deg')
-   root.style.setProperty('--turn-y',String(i===4?0:x*19)+'deg')
+
   }
  }
  resize();p=goal
@@ -250,7 +259,7 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
   go(to:number){
    playing=false
    if(reduced||Math.abs(p-to)<.002||(reels&&Math.abs(p-to)>1.1)){travel=undefined;p=goal=to;move(to);return}
-   lastTime=0;travel={from:p,to,duration:Math.min(2950,940+Math.abs(to-p)*830),time:0}
+   lastTime=0;travel={from:p,to,duration:Math.min(4200,(view.enabled?1210:940)+Math.abs(to-p)*880),time:0}
   },
   pause(value:boolean){
    paused=value

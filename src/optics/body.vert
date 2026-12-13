@@ -5,6 +5,7 @@ layout(location=1) in vec4 pivot;
 layout(location=2) in vec4 props;
 uniform highp sampler2D tissue;
 uniform vec4 stage; // aspect, image center, time, story
+uniform vec3 orbit;
 uniform vec4 lens; // yaw, pitch, roll, opacity
 uniform vec4 offset; // world offset and scale
 uniform vec4 motion; // scene, seed, phase, chromatic bias
@@ -106,7 +107,10 @@ void main(){
  p.xz=spin(lens.x)*p.xz;
  p.xy=spin(lens.z)*p.xy;
  p=p*offset.w+offset.xyz;
+ p.xz=spin(orbit.x)*p.xz;
+ p.yz=spin(orbit.y)*p.yz;
  view=p;
+ p.xy*=orbit.z;
  float dist=4.55-p.z;
  gl_Position=vec4((4.34*p.x/stage.x+(2.*stage.y-1.)*dist),4.34*p.y,.5*dist-.1,dist);
  info=vec4(mat,relief,w,seed);
