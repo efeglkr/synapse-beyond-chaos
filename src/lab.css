@@ -1,0 +1,27 @@
+.lab{max-width:1120px;margin:2vh auto;line-height:1.55;font-size:14px}
+.lab h2{font-size:clamp(32px,4vw,68px);margin:16px 0 28px}
+.controls,.chartHead,.range,.legend,.report{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px}
+.controls,.report{border-block:1px solid #fff2;padding:20px 0}
+.controls button,.upload,select{font:600 13px Manrope;letter-spacing:0;text-transform:none;border:1px solid #fff3;background:#110f0d;padding:11px 16px;cursor:pointer;max-width:100%}
+.upload{position:relative}
+.upload input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.upload:focus-within,.controls button.active,select{border-color:#dfbd8080;color:var(--gold)}
+.controls label:not(.upload){flex:1;min-width:140px}
+input[type=range]{display:block;width:100%;accent-color:var(--gold)}
+.lab p,.lab details,.range{color:#bfbab3;overflow-wrap:anywhere}
+.lab details,.legend,.range{font-size:12px}
+summary{cursor:pointer}
+.chartHead{margin-top:26px}
+.chart{width:100%;margin-top:8px}
+.red,.lab [role=alert]{color:#ff766f}
+.range{margin-bottom:24px}
+.report{align-items:flex-start;gap:5%}
+.report section{flex:1;min-width:min(360px,100%);margin-bottom:18px}
+.report small{display:block;text-transform:uppercase;margin-bottom:14px}
+table{width:100%;text-align:right;font-size:13px}
+th,td{padding:7px 0;border-bottom:1px solid #fff2}
+.chart circle{animation:form .65s ease both}
+.chart .flag{cursor:pointer;animation:form .65s ease both,alarm .35s .65s both}
+@keyframes form{from{transform:translateY(40px);opacity:.15}}
+@keyframes alarm{from{fill:#dfbd80}}
+@media(max-width:650px){.controls{gap:12px}.chart{height:165px}.legend{gap:6px;font-size:11px}.report table{font-size:11px}.lab{margin-top:1vh}}
