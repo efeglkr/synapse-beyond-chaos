@@ -12,7 +12,7 @@ vec3 soft(vec2 coord,float level){
 }
 vec3 cornea(vec2 p){
  float t=stage.z;
- vec2 center=vec2(1100.,439.);
+ vec2 center=vec2(1098.,441.);
  vec2 L=vec2(1672.,941.);
  // Ray intersection on the curved cornea. Project the rotated, radial iris behind it.
  vec2 q=p*.995;
@@ -22,15 +22,18 @@ vec3 cornea(vec2 p){
  bool tracking=pointerPupil>=0.;
  vec2 idleGaze=vec2(.023*sin(t*.89)+.037*tanh(4.*sin(t*1.26)),
                .016*sin(t*1.25)+.018*tanh(3.*sin(t*.91)));
- vec2 gaze=tracking?vec2(iris.z,-iris.w)*.295:idleGaze;
- vec2 focal=q-gaze*z;
+ vec2 gaze=tracking?clamp(vec2(iris.z,-iris.w),vec2(-1.),vec2(1.))*vec2(.17,.108):idleGaze;
+ // Keep eyelids and reflections fixed. Only the moving pupil and its
+ // immediate iris participate in this continuous inverse mapping.
+ float mask=1.-smoothstep(.34,.86,length(q*vec2(1.,1.18)));
+ vec2 focal=q-gaze*mask;
  float R=length(focal);
  vec2 D=focal/max(.001,R);
  float idlePupil=.258+.049*sin(t*1.53)+.028*sin(t*2.2);
- float pupil=(tracking?mix(.142,.415,pointerPupil):idlePupil)+(tracking?.055:.083)*smoothstep(1.,3.,iris.y);
- float r=.244+(R-pupil)*(.756/(1.-pupil));
+ float pupil=(tracking?mix(.195,.311,pointerPupil):idlePupil)+(tracking?.055:.083)*smoothstep(1.,3.,iris.y);
+ float r=R<pupil?.244*R/pupil:.244+(R-pupil)*(.756/(1.-pupil));
  vec2 fibers=D*max(.0,r);
- float edge=1.-smoothstep(.70,.91,length(q*vec2(1.,1.18)));
+ float edge=1.-smoothstep(.48,.86,length(q*vec2(1.,1.18)));
  vec2 src=mix(q,fibers,edge);
  vec2 texCoord=(center+src*vec2(420.,-414.))/L;
  vec3 skin=texture(eye,texCoord).rgb;
@@ -42,7 +45,9 @@ vec3 cornea(vec2 p){
  skin+=vec3(.92,.45,.09)*streaks*contraction*.46;
  float spec=pow(max(0.,dot(ray,normalize(vec3(.444+.044*sin(t*.56),.319,.89)))),166.);
  skin+=vec3(1.,.86,.67)*spec*.25*edge;
- return skin;
+ // Fade the photographic margins before the texture can clamp.
+ vec2 border=min(texCoord,1.-texCoord);
+ return skin*smoothstep(.0,.065,min(border.x,border.y));
 }
 void main(){
  vec2 p=(uv-vec2(stage.y,.5))*vec2(stage.x,1.)*2.;

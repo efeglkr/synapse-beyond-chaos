@@ -2,7 +2,7 @@
 const limit=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v))
 let yaw=0,tilt=0,magnification=1
 export const view={
- enabled:false,progress:0,yaw:0,tilt:0,zoom:1,
+ enabled:false,immersion:0,progress:0,yaw:0,tilt:0,zoom:1,
  cursor:null as null|{x:number,y:number},
  rotate(dx:number,dy:number){yaw-=dx;tilt=limit(tilt-dy,-1.43,1.43)},
  scale(delta:number){magnification=limit(magnification*Math.exp(delta),.57,2.7)},
@@ -13,6 +13,7 @@ export const view={
  tick(ms:number,p:number){
   this.progress=p
   const a=1-Math.exp(-ms/89)
+  this.immersion+=((this.enabled?1:0)-this.immersion)*(1-Math.exp(-ms/260))
   this.yaw+=(yaw-this.yaw)*a
   this.tilt+=(tilt-this.tilt)*a
   this.zoom+=(magnification-this.zoom)*a
@@ -34,7 +35,7 @@ export function dust(canvas:HTMLCanvasElement){
   }
   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h)
   const vertical=w/h<=1.2
-  const cx=w*(vertical?.486:.711),cy=h*(vertical?.34:.5)
+  const cx=w*(vertical?.486:.711-.16*view.immersion),cy=h*(vertical?.34:.5)
   const a=view.yaw*.32+t*.000018,b=view.tilt*.5
   const c=Math.cos(a),s=Math.sin(a),u=Math.cos(b),v=Math.sin(b)
   const dive=Math.sin(view.progress*Math.PI)**2
@@ -109,4 +110,21 @@ export function music(on:boolean){
   const n=[2,4,3,0,1,4,6,3,2,5,3,1][beat++%12]
   bell(.5+.4*Math.sin(beat),1-n/7,.065)
  },2280)
+}
+
+// A mounted 3D scene owns only the extra controls it needs.
+export const flight:{
+ pan?:(dx:number,dy:number,dz:number)=>void
+ pick?:(x:number,y:number)=>void
+ disperse?:(x:number,y:number)=>void
+ explode?:()=>void
+ home?:()=>void
+}={}
+export function impact(){
+ if(!engine)return
+ const audio=engine,osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime
+ osc.frequency.setValueAtTime(165,t);osc.frequency.exponentialRampToValueAtTime(27,t+.8)
+ gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.42,t+.034)
+ gain.gain.exponentialRampToValueAtTime(.0001,t+2.4);osc.connect(gain).connect(audio.destination)
+ osc.start();osc.stop(t+2.5)
 }

@@ -96,6 +96,7 @@ export function createOptics(canvas:HTMLCanvasElement,onFail:()=>void){
  canvas.addEventListener('webglcontextlost',contextLost)
  function render({p,t,x,y,w,h,portrait,pupil}:Frame,now:number){
   const {stage,iris,shots}=poses(p,t,w/h,x,y,portrait,pupil)
+  if(!portrait)stage[1]-=.16*view.immersion*Math.min(1,Math.max(0,7-p))
   if(!images[0]||(iris[0]>0&&!images[1])||shots.some(l=>!meshes.has(l.name)))return false
   if(active&&lastTime){
    const delta=now-lastTime

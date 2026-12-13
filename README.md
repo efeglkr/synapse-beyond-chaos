@@ -37,24 +37,36 @@ Bu sürüm sekiz sinematik bölüm, imleç konumuna göre hareket eden göz, Int
 
 ## 3D controls
 
-The hand icon opens a three-step guide. The final button and the skip button request a front-facing camera. Choose "Kamerasız devam et" to enter without requesting one. HTTPS or localhost is required for camera access. The camera is stopped on exit, when the document is hidden, or when another panel opens. Use the hand button to turn it on again.
+Select the hand icon, then **Synapse** or **Fabric of Space-Time**. Each journey has eight chapters. The guide's last button and skip button request the front camera. Choose “Kamerasız devam et” to enter without it. HTTPS or localhost is required for camera access. Exit, hiding the document and opening the chapter menu stop the camera. The 3D analysis scene can keep using the existing camera stream.
 
-| Action | Hand | Mouse or touch |
-| --- | --- | --- |
-| Orbit | Move the extended index finger | Drag, starting horizontally on touch |
-| Zoom | Pinch and move up or down | Pinch, use +/−, or Shift + wheel |
-| Next / previous | Swipe an open palm up / down | Wheel, swipe vertically, choose a chapter, or use the left / right arrow keys |
-| Play a note | Pinch | Tap or click the scene |
-| Reset the view | | Center control or 0 |
-| Leave 3D | | Bottom door or Escape |
+| Action | Camera | Mouse, keyboard or touch |
+|---|---|---|
+| Orbit | Extend the index finger and move it | Drag, starting horizontally on touch |
+| Zoom | Pinch thumb and index, then move up or down | Pinch, +/−, Shift + wheel |
+| Next / previous | Swipe an open palm left / right in the mirrored view | Wheel, vertical swipe, chapter dots, left / right keys |
+| Activate a button or pick a star | Aim with the fingertip and blink both eyes twice in quick succession | Click or tap |
+| Reset the view | Aim at the reticle and double blink | Center control or 0 |
+| Exit | Aim at the door and double blink | Bottom door or Escape |
 
-The existing WebGL renderer draws each view at the display's refresh rate when the hardware can keep up. Devices without hardware WebGL use the existing scene videos with perspective, depth particles and zoom. The 3D soundtrack and echoes are synthesized with Web Audio.
+### Data flight
 
-### Local hand tracking
+From Synapse chapter 8, select the analysis button or swipe left. Every star corresponds to one data row. Its coordinates represent the first three standardized numeric measurements. For missing dimensions the map uses row order for Y and anomaly score for Z. Red stars indicate anomalies. Select a star to fly to it and inspect its original measurements. Open CSV ve rapor to upload a local CSV, choose the sample size or sensitivity, or see the detailed analysis.
 
-The [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) [model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) is stored in public/assets. The predev and prebuild scripts copy the matching MediaPipe runtime from npm to public/vision. A dedicated worker processes one frame at a time. The camera video never enters the page layout. Frames and hand coordinates stay on the device.
+Use the index finger to aim, a closed fist to orbit, two extended fingers to pan and a pinch to zoom. Swiping left visits the next anomaly. Swiping right returns to the story. The axis buttons move in world coordinates. W/A/S/D and Q/E move relative to the camera. Shift + drag pans, and the wheel moves forward/backward.
 
-Run the gesture checks with Node 22.13 or newer.
+### Fabric of Space-Time
+
+This is an artistic, non-scale WebGL 2 simulation. The camera moves through the Big Bang, cosmic web, Milky Way, a bipolar nebula, Solar System, Sun, supernova and black hole. On each stop, sweep two extended fingers to scatter particles. Touch the thumb and middle finger together and flick the middle finger toward the palm to simulate a snap. The detector uses movement only. The equivalent controls are Dağıt, Shift + drag, Patlat or B.
+
+The [Solar System Scope textures](https://www.solarsystemscope.com/textures/) in public/sky (Sun, eight planets and Milky Way backdrop) are credited to Solar System Scope under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The source JPEGs were renamed. The renderer maps, animates, lights and color grades them. The galaxy preview is a still from the custom particle renderer.
+
+### Processing and privacy
+
+The [MediaPipe Hand Landmarker model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) and [Face Landmarker model](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) are served from public/assets. The predev and prebuild scripts copy the matching MediaPipe runtime from npm to public/vision. A worker processes one frame at a time. Camera images stay on the device and are never displayed. No microphone is requested. Lighting, hand occlusion and device performance can affect gesture detection.
+
+The Synapse renderer uses WebGL when available, with a video fallback. Fabric of Space-Time requires WebGL 2. Its particle worker prepares upcoming scenes while the user explores. The renderer adapts resolution to frame times. The soundtrack and echoes use Web Audio.
+
+Run the gesture tests with Node 22.13 or newer.
 
 ```sh
 node --experimental-strip-types tests/gestures.mjs

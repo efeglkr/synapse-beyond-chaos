@@ -198,7 +198,10 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
    copy.style.transform='translate3d(0,'+((1-next)*(p>i?-14:14))+'px,0)'
   }
   view.tick(ms,p)
+  const shift=narrow?0:.16*view.immersion*clamp(7-p)
   if(reels||reduced){
+   root.style.translate=shift>.0001?-100*shift+'% 0':''
+   root.style.maskImage=shift>.0001?'linear-gradient(to left,transparent,black '+(shift*118)+'%,black)':''
    root.style.transformOrigin=narrow?'49% 50%':'71.1% 50%'
    root.style.scale=view.zoom===1?'':String(view.zoom)
    root.style.setProperty('--turn-x',String((i===4?0:y*-16)+view.tilt*23)+'deg')
@@ -207,12 +210,16 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
   if(reduced)return
   clock+=Math.min(ms,90)*.001
   const easing=1-Math.exp(-ms/115)
-  let centerX=width*(narrow?.486:.711),centerY=height*.5,extent=Math.min(width,height)*.52
+  let centerX=width*(narrow?.486:.711-shift),centerY=height*.5,extent=Math.min(width,height)*.52
   if(reels&&narrow){
    // The portrait crop enlarges the reel and keeps its focal point at 49% of the screen.
    centerX=width*.492
   }
   if(!mouseTracking.matches)input=undefined
+  if(Math.abs(4-p)<.055){
+   root.style.setProperty('--turn-x','0deg')
+   root.style.setProperty('--turn-y','0deg')
+  }
   const gaze=view.cursor??input
   const target=gaze?pointerPose(gaze.x,gaze.y,centerX,centerY,extent):{x:0,y:0,pupil:.45}
   x+=(target.x-x)*easing
@@ -230,8 +237,8 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
    const resting=!playing&&!motion&&stillTime>360&&fraction<.105
    const holding = syncedFrame === null || syncedFrame?.reelRate === 0
    reels.render(resting?i:p,playing&&!holding,motion,syncedFrame?.reelRate)
-   if(strength>.015&&p>=3.99&&p<=4.13&&!fallbackEye)fallbackEye=createFallbackEye(root)
-   fallbackEye?.render(strength>.015&&p>=3.99&&p<=4.13,x,y,pupil,now)
+   if(strength>.015&&Math.abs(4-p)<.055&&!fallbackEye)fallbackEye=createFallbackEye(root)
+   fallbackEye?.render(strength>.015&&Math.abs(4-p)<.055,x,y,pupil,now)
 
   }
  }
@@ -264,7 +271,7 @@ export function mountFilm(update:(index:number)=>void,onEnd:(finished:boolean)=>
   pause(value:boolean){
    paused=value
    if(value){cancelAnimationFrame(raf);raf=0;reels?.stop()}
-   else wake()
+   else {resize();wake()}
   },
   destroy(){
    disposed=true;cancelAnimationFrame(raf);reels?.destroy();fallbackEye?.destroy();gpu?.dispose()

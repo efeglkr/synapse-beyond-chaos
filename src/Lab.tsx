@@ -1,3 +1,4 @@
+import StarLab from './StarLab'
 import React,{useState,useEffect} from 'react'
 import {sample,parse,analyze} from './analysis'
 import './lab.css'
@@ -5,7 +6,8 @@ const demo={names:['Temperature (°C)','Vibration (mm/s)','Power (kW)'],rows:sam
 const palette=['#ffe0a4','#af905c','#a6c2d1']
 type Result=ReturnType<typeof analyze>&{small:number[]}
 const fmt=(x:number)=>Number(x.toPrecision(4)).toString()
-export default function Lab(){
+export default function Lab({spatial=false}:{spatial?:boolean}){
+ const [report,show]=useState(false)
  const [data,setData]=useState(demo),[size,setSize]=useState(360),[sensitivity,setSensitivity]=useState(50),[result,setResult]=useState<Result>(),[axis,setAxis]=useState(0),[error,setError]=useState(''),[file,setFile]=useState(''),[selected,setSelected]=useState(-1)
  useEffect(()=>{
   setResult(undefined);setSelected(-1)
@@ -25,7 +27,11 @@ export default function Lab(){
  const lo=Math.min(...values,...future),hi=Math.max(...values,...future)
  const X=(i:number)=>10+860*i/(values.length-1),Y=(v:number)=>202-180*(v-lo)/(hi-lo||1)
  const j=picked&&result?result.z[picked.i].reduce((best,v,k,a)=>Math.abs(v)>Math.abs(a[best])?k:best,0):0
- return <article className="lab">
+ return <>
+ {spatial&&result&&<StarLab data={result} cutoff={cutoff} names={data.names} open={()=>show(true)}/>}
+ {spatial&&!result&&!report&&<div className="loading-sky">{error||'Veriler işleniyor…'}</div>}
+ {(!spatial||report)&&<article className="lab">
+ {spatial&&<button className="report-close" onClick={()=>show(false)}>← Yıldızlara dön</button>}
  <div className="eyebrow">Synapse intelligence</div><h2>Signal analysis</h2>
  <div className="controls">
  <button className={!file?'active':''} onClick={()=>reset(demo)}>Machine sample</button>
@@ -56,5 +62,5 @@ export default function Lab(){
  <p>Strongest deviation in this reading is {data.names[j]} at {fmt(result.rows[picked.i][j])}, {Math.abs(result.z[picked.i][j]).toFixed(2)} standard deviations {result.z[picked.i][j]>=0?'above':'below'} the mean of {fmt(result.means[j])}. The forest scores all measurements together.</p></>:<p>No scores reached the threshold. Increase sensitivity to include less isolated readings.</p>}</section>
  <section><small>Measured runtime · ms</small><table><thead><tr><th>Rows</th><th>Prep</th><th>K-Means</th><th>Forest</th><th>Holt</th><th>Total</th></tr></thead><tbody>{[result.small,result.times].map((times,i)=><tr key={i}><td>{i?size:Math.floor(size/2)}</td>{times.map((v,k)=><td key={k}>{v<.1?'<0.1':v.toFixed(1)}</td>)}</tr>)}</tbody></table></section></div>
  </>}
- </article>
+ </article>}</>
 }
