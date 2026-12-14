@@ -1,240 +1,91 @@
-import React,{useEffect,useState,useRef} from 'react'
+import React,{useState,useEffect,useRef,Suspense} from 'react'
 import {createRoot} from 'react-dom/client'
 import '@fontsource/manrope/latin-400.css'
 import '@fontsource/manrope/latin-600.css'
 import '@fontsource/cormorant-garamond/latin-400.css'
-import {chapters,last,mountFilm} from './film'
-import {soundtrackFrame,soundtrackTime} from './soundtrack'
-import Lab from './Lab'
-import './style.css'
 import '@fontsource/manrope/latin-ext-400.css'
 import '@fontsource/manrope/latin-ext-600.css'
 import '@fontsource/cormorant-garamond/latin-ext-400.css'
-import {Worlds,Guide,Hand,Exit,Spatial} from './Spatial'
-import {music,view,flight} from './space'
-import './spatial.css'
-import './journey.css'
-const Cosmos=React.lazy(()=>import('./universe/Cosmos'))
-const stops=[
- ['İlk ışık','Büyük Patlama'],
- ['Madde iplikleri','Kozmik Ağ'],
- ['Sarmal galaksi','Samanyolu'],
- ['İki kutuplu bulutsu','Kelebek Bulutsusu'],
- ['Sekiz gezegen','Güneş Sistemi'],
- ['Yıldızımız','Güneş'],
- ['Yıldızın sonu','Süpernova'],
- ['Olay ufku','Kara Delik']
-]
-function Logo(){return <svg viewBox="-25 -25 50 50" width="43" height="43" fill="none" stroke="currentColor">{Array.from({length:18},(_,i)=><ellipse key={i} rx="7.8" ry="21" strokeWidth=".88" transform={`rotate(${i*10})`}/>)}</svg>}
-const num=(i:number)=>String(i+1).padStart(2,'0')
-const soundPreference = 'synapse-sound'
-function defaultSound(){
- try{return localStorage.getItem(soundPreference)!=='off'}catch{return true}
-}
+import {story} from './city/story'
+import './city/city.css'
+const City=React.lazy(()=>import('./city/City'))
+const base=import.meta.env.BASE_URL
+function Mark(){return <svg viewBox="0 0 36 40" fill="none" stroke="currentColor" width="30" height="35"><path d="M18 38S3 23 3 16a15 15 0 0130 0c0 7-15 22-15 22Z"/><path d="M10 20V12h5v12h5V8h5v12"/><circle cx="18" cy="16" r="11" strokeOpacity=".3"/></svg>}
 function App(){
- const [syn,setScene]=useState(0),[panel,setPanel]=useState(''),[auto,setAuto]=useState(false),[sound,setSound]=useState(defaultSound),[waitingForSound,setWaitingForSound]=useState(false)
- const [space,setSpace]=useState(false),[cam,setCam]=useState(false)
- const [cosmic,setCosmic]=useState(false),[route,setRoute]=useState(false),[ci,setCi]=useState(0),[lab,setLab]=useState(false)
- const i=cosmic?ci:syn,list=cosmic?stops:chapters
- const film=useRef<ReturnType<typeof mountFilm>|null>(null)
- const modal=useRef<HTMLDialogElement>(null)
- const audio=useRef<HTMLAudioElement>(null)
- const soundEnabled=useRef(sound)
- const autoplayBlocked=useRef(false)
- const playRequest=useRef(0)
- const syncing=useRef(false)
-
- function startSpace(camera:boolean){
-  play(false)
-  setCosmic(route);setCi(0);setLab(false)
-  view.enabled=true;view.reset()
-  setSpace(true);setCam(camera);setPanel('')
-  setWaitingForSound(false);autoplayBlocked.current=false
-  music(soundEnabled.current)
- }
- function leaveSpace(){
-  play(false)
-  setCam(false);setSpace(false);setPanel('')
-  setCosmic(false);setLab(false);view.enabled=false;view.reset()
-  music(false)
-  autoplayBlocked.current=soundEnabled.current
-  setWaitingForSound(soundEnabled.current)
- }
- function changeLab(value:boolean){
-  play(false);setPanel('');view.reset();setLab(value)
- }
- function step(dir:number){
-  if(lab){
-   if(document.querySelector('.report-close'))return
-   if(dir===-1)changeLab(false)
-   else document.querySelector<HTMLButtonElement>('.read-actions button:last-child')?.click()
-   return
-  }
-  if(cosmic){go(Math.max(0,Math.min(last,ci+dir)));return}
-  if(i===last&&dir===1){changeLab(true);return}
-  go(Math.max(0,Math.min(last,Math.round(film.current?.position()??i)+dir)))
+ const [index,setIndex]=useState(0),[menu,setMenu]=useState(false),[about,setAbout]=useState(false),[auto,setAuto]=useState(false),[ready,setReady]=useState(false)
+ const progress=useRef(0),target=useRef(0)
+ const photo=useRef<HTMLDivElement>(null),copy=useRef<HTMLElement>(null),rail=useRef<HTMLElement>(null),bar=useRef<HTMLDivElement>(null)
+ const autoRef=useRef(false),modal=useRef<HTMLDialogElement>(null)
+ const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
+ const chapter=story[index]
+ function go(i:number){
+  const top=(document.documentElement.scrollHeight-innerHeight)*i/7
+  window.scrollTo({top,behavior:reduced?'instant':'smooth'});setMenu(false);setAbout(false)
  }
  useEffect(()=>{
-  if(!space)return
-  const hidden=()=>{if(document.hidden){setCam(false);music(false)}else music(soundEnabled.current)}
-  const hide=()=>{setCam(false);music(false)}
-  document.addEventListener('visibilitychange',hidden)
-  window.addEventListener('pagehide',hide)
-  return ()=>{
-   document.removeEventListener('visibilitychange',hidden)
-   window.removeEventListener('pagehide',hide)
-   music(false)
-  }
- },[space])
- function stopTrack(){
-  playRequest.current++
-  syncing.current=false
-  audio.current?.pause()
- }
- async function startTrack(position:number,initial=false){
-  const track=audio.current
-  if(view.enabled||!track||!soundEnabled.current)return false
-  const request=++playRequest.current
-  if(Math.abs(soundtrackFrame(track.currentTime).position-position)>.025||track.ended){
-   track.currentTime=soundtrackTime(position)
-  }
-  syncing.current=true
-  try{
-   await track.play()
-   if(request!==playRequest.current)return false
-   autoplayBlocked.current=false
-   setWaitingForSound(false)
-   return true
-  }catch(error){
-   if(request!==playRequest.current)return false
-   stopTrack()
-   if(error instanceof DOMException && error.name==='NotAllowedError'){
-    autoplayBlocked.current=true
-    setWaitingForSound(true)
-    if(!initial){
-     film.current?.play(false)
-     setAuto(false)
-    }
-   }else{
-    setWaitingForSound(false)
-    soundEnabled.current=false
-    setSound(false)
+  let frame=0,last=0
+  function draw(t:number){
+   const dt=last?Math.min(t-last,80):16;last=t
+   const range=Math.max(1,document.documentElement.scrollHeight-innerHeight)
+   if(autoRef.current&&!document.hidden&&!modal.current?.open){
+    const next=Math.min(range,scrollY+range*dt/80000)
+    window.scrollTo({top:next,behavior:'instant'})
+    if(next>=range){autoRef.current=false;setAuto(false)}
    }
-   return false
+   target.current=scrollY/range*7
+   progress.current+=(target.current-progress.current)*(reduced?1:1-Math.exp(-dt/135))
+   if(Math.abs(target.current-progress.current)<.0001)progress.current=target.current
+   const p=progress.current,i=Math.min(7,Math.round(p)),f=Math.abs(p-i)
+   setIndex(old=>old===i?old:i)
+   rail.current?.style.setProperty('--progress',String(p/7))
+   bar.current?.style.setProperty('--progress',String(p/7))
+   if(photo.current){
+    photo.current.style.opacity=String(1-Math.min(1,p/.94))
+    photo.current.style.transform=reduced?'':`scale(${1+p*.23}) translate(${-p*3}%,${p*1.8}%)`
+   }
+   if(copy.current){copy.current.style.opacity=String(Math.max(.06,Math.min(1,(.5-f)/.19)));copy.current.style.transform=reduced?'':`translateY(${(p-i)*-24}px)`}
+   frame=requestAnimationFrame(draw)
   }
- }
- useEffect(()=>{
-  if(!cosmic||!auto)return
-  const timer=setTimeout(()=>{if(ci<last)setCi(ci+1);else setAuto(false)},10400)
-  return ()=>clearTimeout(timer)
- },[cosmic,ci,auto])
- function play(value:boolean){
-  if(cosmic){setAuto(value);if(value&&ci===last)setCi(0);return}
-  const position=film.current?.play(value) ?? 0
-  setAuto(value)
-  if(value)void startTrack(position)
-  else stopTrack()
- }
- function go(j:number){
-  play(false)
-  setPanel('')
-  if(cosmic)setCi(j);else film.current?.go(j)
- }
- function open(page:string){
-  if(space&&!cosmic&&page==='lab'){changeLab(true);return}
-  play(false);setCam(false);setPanel(page)
- }
- function toggleSound(){
-  const enabled=autoplayBlocked.current||!soundEnabled.current
-  autoplayBlocked.current=false
-  setWaitingForSound(false)
-  soundEnabled.current=enabled
-  setSound(enabled)
-  try{localStorage.setItem(soundPreference,enabled?'on':'off')}catch{}
-  if(view.enabled){music(enabled);return}
-  if(enabled)play(true)
-  else stopTrack()
- }
- useEffect(()=>{
-  const ctrl=film.current=mountFilm(setScene,finished=>{
-   setAuto(false)
-   if(!finished)stopTrack()
-  },()=>{
-   if(!syncing.current)return undefined
-   const track=audio.current
-   if(!track||track.readyState<2||track.seeking)return null
-   return soundtrackFrame(track.currentTime)
-  })
-  function resumeOnInteraction(event:Event){
-   if(view.enabled||!autoplayBlocked.current||!soundEnabled.current||!event.isTrusted)return
-   if((event.target as Element)?.closest?.('button, a, dialog, input'))return
-   if(event instanceof KeyboardEvent && !['Enter',' '].includes(event.key))return
-   autoplayBlocked.current=false
-   play(true)
+  const cancel=()=>{autoRef.current=false;setAuto(false)}
+  const key=(e:KeyboardEvent)=>{
+   if(modal.current?.open)return
+   if(e.key==='ArrowRight'){e.preventDefault();go(Math.min(7,Math.round(progress.current)+1))}
+   if(e.key==='ArrowLeft'){e.preventDefault();go(Math.max(0,Math.round(progress.current)-1))}
   }
-  window.addEventListener('click',resumeOnInteraction)
-  window.addEventListener('keydown',resumeOnInteraction)
-  if(soundEnabled.current){
-   void startTrack(ctrl.position()>=last-.004?0:ctrl.position(),true).then(started=>{
-    if(started){ctrl.play(true);setAuto(true)}
-   })
-  }
-  return ()=>{
-   window.removeEventListener('click',resumeOnInteraction)
-   window.removeEventListener('keydown',resumeOnInteraction)
-   ctrl.destroy()
-   stopTrack()
-  }
+  window.addEventListener('wheel',cancel,{passive:true});window.addEventListener('touchstart',cancel,{passive:true});window.addEventListener('keydown',key)
+  frame=requestAnimationFrame(draw)
+  return ()=>{cancelAnimationFrame(frame);window.removeEventListener('wheel',cancel);window.removeEventListener('touchstart',cancel);window.removeEventListener('keydown',key)}
  },[])
  useEffect(()=>{
-  if(panel){
-   modal.current?.showModal()
-   modal.current?.scrollTo(0,0)
-  }else modal.current?.close()
-  film.current?.pause(!!panel||cosmic||lab)
-  document.documentElement.style.overflow=panel||cosmic||lab?'hidden':''
- },[panel,cosmic,lab])
+  if(menu||about)modal.current?.showModal();else modal.current?.close()
+  document.documentElement.style.overflow=menu||about?'hidden':''
+ },[menu,about])
  return <>
- <audio ref={audio} preload="none" src={import.meta.env.BASE_URL+"assets/interstellar.mp3"} onEnded={()=>{syncing.current=false}}/>
- <main className={'scene s'+i+(space?' spatial':'')+(cosmic?' cosmos':lab?' star-lab':'')}>
- <div className="screen" aria-hidden="true">
-  <img className="still" src={import.meta.env.BASE_URL+"assets/film/0.webp"} alt="" fetchPriority="high"/>
-  <canvas className="world"/>
- </div>
- {cosmic&&<React.Suspense fallback={<div className="loading-sky">Fabric of Space-Time</div>}><Cosmos index={ci}/></React.Suspense>}
- <div className="shade"/>
- {space&&!panel&&<Spatial world={cosmic?'cosmos':lab?'lab':'synapse'} cam={cam} stop={()=>setCam(false)} step={step} leave={lab?()=>changeLab(false):leaveSpace}/>}
- <header><div className="identity"><button className="brand" onClick={()=>lab?changeLab(false):go(0)}><Logo/>Synapse</button>
- <button lang="tr" className={'hand-mode'+(cam?' active':'')} aria-label={!space?'3D görünüme gir':cam?'Kamerayı kapat':'Kamerayı aç'} onClick={()=>space?setCam(!cam):open('worlds')}>
- <Hand/>{!space?'3D':<><span>{cam?'Kamerayı kapat':'Kamerayı aç'}</span><b>{cam?'Kapat':'Aç'}</b></>}
- </button></div>
- <div className="actions"><button onClick={toggleSound} aria-pressed={sound&&!waitingForSound} aria-label={waitingForSound?'Enable sound':sound?'Sound on':'Sound off'} className={'sound '+(sound&&!waitingForSound?'on':'')}><span className="wave">{[5,11,17,8,14,6,10].map((h,j)=><b style={{height:h,animationDelay:j*.13+'s'}} key={j}/>)}</span>{waitingForSound?'Enable sound':sound?'Sound on':'Sound off'}</button>
- {lab?<button className="return-lab" onClick={()=>changeLab(false)}>← Geri</button>:<button aria-label="Menu" className="menu" onClick={()=>open('menu')}>Menu <span/></button>}</div></header>
- {lab&&<Lab spatial/>}
- {cosmic&&<div className="phenomena" lang="tr">
-  <button onClick={()=>flight.disperse?.(.5,.5)}>Dağıt</button><button onClick={()=>flight.explode?.()}>Patlat</button>
- </div>}
- <section className="copy">{cosmic?<div className="reveal" lang="tr" key={'c'+i}><div className="eyebrow">{list[i][0]}</div><h1>{list[i][1]}<em>.</em></h1></div>:<div key={i} className="reveal">
- <div className="eyebrow">{i===0?'Beyond the chaos':chapters[i][0]}</div>
- <h1>{chapters[i][1]}{i===0&&<em>.</em>}</h1>
- {i===0&&<p>Everything begins with a single signal.</p>}
- {i===last&&<>
-  <button className="enter" onClick={()=>open('lab')}>{space?'Analiz evrenine gir':'Experience the intelligence'}</button>
-  <div className="closing">
-   <p className="credits">ERDEM CEYLAN &amp; EFE GÜLAKAR</p>
-   <p className="closing-line">A Turk achieves everything he sets his mind to.</p>
-  </div>
- </>}
- </div>}</section>
- <nav aria-label="Chapters" style={cosmic?{'--progress':i/last} as React.CSSProperties:undefined}>{list.map(([name],j)=><button key={name} aria-current={j===i?'step':undefined} onClick={()=>go(j)}><span>{num(j)} &nbsp; {name}</span></button>)}</nav>
- <footer>
- {lab?<button className="count" onClick={()=>changeLab(false)}>← Synapse</button>:<button className="count" onClick={()=>open('menu')}><strong>{num(i)}</strong><span>/</span><small>{num(last)}</small><i/><b>{cosmic?'Fabric of Space-Time':list[i][0]}</b></button>}
- {space?<Exit leave={leaveSpace}/>:<button className="scroll" onClick={()=>go(i===last?0:i+1)}><span className={i===last?'up':''}><svg width="16" height="21" viewBox="0 0 16 21" fill="none" stroke="currentColor"><path d="M8 1v18m-6-6 6 6 6-6"/></svg></span>{i===last?'Back to origin':'Scroll to explore'}</button>}
- {!lab&&<button className="autoplay" aria-label={auto?'Pause':'Auto play'} onClick={()=>play(!auto)}>{auto?'Pause':'Auto play'}<span>{auto?'Ⅱ':<svg viewBox="0 0 16 16" width="15" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>}</span></button>}
- </footer>
+ <main className={'chapter-'+index}>
+  <img className="safety" alt="" src={base+'city/coast.webp'}/>
+  <Suspense fallback={null}><City progress={progress} ready={()=>setReady(true)}/></Suspense>
+  <div className="photo" ref={photo}><img alt="" src={base+'city/coast.webp'}/></div>
+  <div className="veil"/>
+  <header><button className="brand" onClick={()=>go(0)} aria-label="Şehir atlası başlangıç"><Mark/><span>ŞEHİR ATLASI<small>YERİNİ BUL.</small></span></button>
+  <div className="header-actions"><span className="project-note">KONUMDAN İÇGÖRÜYE</span><button onClick={()=>setMenu(true)} className="menu-trigger">Keşif rehberi <span><i/><i/></span></button></div></header>
+  <section className="story" ref={copy} aria-live="polite"><div key={index} className="in">
+   <div className="eyebrow"><i/>{chapter.tag}</div>
+   <h1>{chapter.title.split('\n').map((line,i)=><React.Fragment key={line}>{i>0&&<br/>}{line}</React.Fragment>)}</h1>
+   <p>{chapter.text}</p><div className="story-detail">{chapter.detail}</div>
+   {index===7&&<button className="outline" onClick={()=>setAbout(true)}>Projenin hikâyesi <span>↗</span></button>}
+  </div></section>
+  <aside className="place" aria-hidden="true"><span className="pulse"/> {index===0?'BİR ŞEHRİN İHTİMALLERİ':chapter.word.toLocaleUpperCase('tr')}<small>{index===0?'Hayal edilen bir şehir, gerçek ihtiyaçlar.':index===4?'Arz / Talep':'Kentsel verinin katmanları'}</small></aside>
+  <nav ref={rail} aria-label="Hikâyenin bölümleri">{story.map((s,i)=><button key={s.word} onClick={()=>go(i)} aria-current={i===index?'step':undefined} aria-label={s.note}><span>{s.note}</span></button>)}</nav>
+  <footer><button className="chapter-count" onClick={()=>setMenu(true)}><b>0{index+1}</b><span>/ 08</span><i/>{chapter.word}</button>
+  <button className="scroll-cue" onClick={()=>go(index===7?0:index+1)}><span>{index===7?'↑':'↓'}</span>{index===7?'BAŞLANGICA DÖN':'KAYDIR VE KEŞFET'}</button>
+  <button className="play" aria-pressed={auto} onClick={()=>{if(index===7)go(0);autoRef.current=!auto;setAuto(!auto)}}>{auto?'DURAKLAT':'OTOMATİK GEZİ'}<span>{auto?'Ⅱ':'▷'}</span></button></footer>
+  <div className="bottom-line" ref={bar}/>
+  {!ready&&index>0&&<div className="fallback-note">Şehir görünümü hazırlanıyor</div>}
  </main>
- <dialog ref={modal} className={panel==='worlds'||panel==='guide'?'teaching':''} aria-label={panel==='worlds'?'Yolculuğunu seç':panel==='guide'?'3D görünüme hoş geldiniz':panel==='menu'?'Menu':'Signal analysis'} onCancel={()=>setPanel('')}><div className="top"><button className="brand" onClick={()=>go(0)}><Logo/>Synapse</button><button onClick={()=>setPanel('')}>{panel==='guide'||panel==='worlds'?'Kapat':'Close'}　✕</button></div>
- {panel==='worlds'?<Worlds choose={v=>{setRoute(v);setPanel('guide')}}/>:panel==='guide'?<Guide start={startSpace} cosmic={route} back={()=>setPanel('worlds')}/>:panel==='menu'?<div className="list">{list.map(([name],j)=><button key={name} aria-current={i===j?'step':undefined} onClick={()=>go(j)}><small>{num(j)}</small>{name}</button>)}<div className="listActions">{space&&<button className="enter" onClick={()=>open('worlds')}>Yolculuk değiştir</button>}{!cosmic&&<button className="enter" onClick={()=>open('lab')}>{space?'Analiz evrenine gir':'Experience the intelligence'}</button>}<a className="download" href="https://github.com/efeglkr/synapse-beyond-chaos/archive/refs/heads/main.zip">Download source files</a>{cosmic&&<a className="download" href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noreferrer">Solar System Scope · CC BY 4.0</a>}</div></div>:panel==='lab'?<Lab/>:null}{space&&<Exit leave={leaveSpace}/>}</dialog>
+ <dialog ref={modal} onCancel={()=>{setMenu(false);setAbout(false)}} aria-label={about?'Proje hakkında':'Keşif rehberi'}>
+  <div className="dialog-top"><div className="brand"><Mark/>ŞEHİR ATLASI</div><button onClick={()=>{setMenu(false);setAbout(false)}}>Kapat　×</button></div>
+  {about?<article className="about"><div className="eyebrow">Projenin hikâyesi</div><h2>Veriyi şehrin<br/>hayatına bağlamak.</h2><p>Akıllı Şehir ve Konum Tabanlı Girişimcilik Analitiği Projesi, girişimcilerin ve yaşam alanı arayanların bir bölgeyi çok boyutlu verilerle değerlendirmesini amaçlayan bir karar destek sistemi fikridir.</p><div className="about-grid"><section><small>VİZYON</small><h3>Ölçülebilir ve erişilebilir içgörü.</h3><p>Harita, konut fiyatları, eğitim kurumları, işletme yoğunluğu ve kullanıcı yorumlarını bir araya getirerek konum kararlarına açıklanabilir bir temel sunmak.</p></section><section><small>İŞLEYİŞ</small><h3>Veriden öneriye.</h3><p>Kaynaklar birleştirilir. Yorumlar yapılandırılır. Arz, talep ve kullanıcı öncelikleri birlikte değerlendirilir. Uygulama içi gözlemler bölgenin resmini zenginleştirir.</p></section><section><small>EKİP</small><h3>Üç disiplin, ortak hedef.</h3><p>Web geliştirici, mobil geliştirici ve algoritma / yapay zekâ geliştiricisi. On iki saatlik hackathon süresinde bütünlüklü prototip geliştirme hedefi.</p></section><section><small>BU DENEYİM</small><h3>Bir fikrin görsel anlatımı.</h3><p>Bu site projenin amacı ve işleyişini anlatır. Şehirler, sahneler ve kullanım örnekleri temsilidir. Canlı veri analizi veya konum önerisi üretmez.</p></section></div><button className="outline" onClick={()=>go(0)}>Hikâyeyi yeniden keşfet　↑</button></article>:<div className="chapter-list"><div className="eyebrow">Sekiz durakta bir şehir hikâyesi</div>{story.map((s,i)=><button key={s.word} onClick={()=>go(i)}><small>0{i+1}</small><span>{s.word}</span><em>{s.note.split(' — ')[1]}</em><b>↗</b></button>)}<button className="about-link" onClick={()=>{setMenu(false);setAbout(true)}}>Proje hakkında →</button></div>}
+ </dialog>
  </>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
